@@ -16,20 +16,26 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useCollection } from "@/firebase/firestore/use-collection";
-import { collection, query, orderBy, limit } from "firebase/firestore";
+import { collection, query, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import Link from "next/link";
 
 export default function DashboardPage() {
-  const articlesQuery = query(collection(db, "articles"), orderBy("updatedAt", "desc"), limit(5));
-  const { data: recentArticles, loading } = useCollection<any>(articlesQuery);
+  const articlesQuery = query(collection(db, "articles"), orderBy("updatedAt", "desc"));
+  const { data: allArticles, loading } = useCollection<any>(articlesQuery);
+
+  const publishedCount = allArticles?.filter(a => a.status === "Published").length || 0;
+  const draftCount = allArticles?.filter(a => a.status === "Draft").length || 0;
+  const totalCount = allArticles?.length || 0;
 
   const stats = [
-    { name: "Total Posts", value: recentArticles?.length || "0", icon: FileText, change: "Real-time sync" },
-    { name: "Total Views", value: "12.5k", icon: Eye, change: "+15% vs last week" },
-    { name: "Active Drafts", value: recentArticles?.filter(a => a.status === "Draft").length || "0", icon: Clock, change: "Updated today" },
+    { name: "Total Posts", value: totalCount, icon: FileText, change: "Real-time sync" },
+    { name: "Published", value: publishedCount, icon: Eye, change: "Live on site" },
+    { name: "Active Drafts", value: draftCount, icon: Clock, change: "In progress" },
     { name: "Comments", value: "148", icon: MessageSquare, change: "+12 pending" },
   ];
+
+  const recentArticles = allArticles?.slice(0, 5) || [];
 
   return (
     <DashboardLayout>
@@ -47,7 +53,7 @@ export default function DashboardPage() {
                 <stat.icon className="h-4 w-4 text-accent" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{stat.value}</div>
+                <div className="text-2xl font-bold">{loading ? "..." : stat.value}</div>
                 <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
                   <TrendingUp size={12} className="text-accent" />
                   {stat.change}
@@ -77,14 +83,17 @@ export default function DashboardPage() {
                     <Loader2 className="animate-spin text-muted-foreground" />
                   </div>
                 ) : (
-                  recentArticles?.map((post) => (
+                  recentArticles.map((post) => (
                     <div key={post.id} className="flex items-center justify-between border-b border-border/40 pb-4 last:border-0 last:pb-0 group">
                       <div className="space-y-1">
                         <Link href={`/editor/${post.id}`} className="font-medium group-hover:text-accent transition-colors">
                           {post.title}
                         </Link>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Badge variant={post.status === "Published" ? "default" : "secondary"} className="text-[10px] py-0 h-4">
+                          <Badge 
+                            variant={post.status === "Published" ? "default" : "secondary"} 
+                            className={`text-[10px] py-0 h-4 ${post.status === "Published" ? "bg-accent/10 text-accent border-accent/20" : ""}`}
+                          >
                             {post.status}
                           </Badge>
                           <span>•</span>
@@ -92,13 +101,13 @@ export default function DashboardPage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="text-sm font-semibold">Live</div>
+                        <div className="text-sm font-semibold">{post.status === "Published" ? "Live" : "Editing"}</div>
                         <div className="text-[10px] text-muted-foreground">Status</div>
                       </div>
                     </div>
                   ))
                 )}
-                {!loading && recentArticles?.length === 0 && (
+                {!loading && recentArticles.length === 0 && (
                   <p className="text-center text-muted-foreground py-8">No articles yet.</p>
                 )}
               </div>
