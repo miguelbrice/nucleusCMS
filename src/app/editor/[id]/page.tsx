@@ -1,6 +1,8 @@
+
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useParams, useRouter } from "next/navigation";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,16 +15,17 @@ import {
   Trash2, 
   Type, 
   Image as ImageIcon, 
-  Link as LinkIcon, 
   Plus, 
   Save, 
   Globe, 
   Sparkles,
-  Search
+  Loader2
 } from "lucide-react";
 import { aiHeadlineSuggestions } from "@/ai/flows/ai-headline-suggestions";
 import { summarizeArticle } from "@/ai/flows/article-summarization-flow";
 import { useToast } from "@/hooks/use-toast";
+import { articleService, Article } from "@/lib/services/article-service";
+import { useAuth } from "@/lib/auth-context";
 
 type Block = {
   id: string;
@@ -31,15 +34,47 @@ type Block = {
 };
 
 export default function EditorPage() {
-  const [blocks, setBlocks] = useState<Block[]>([
-    { id: "1", type: "heading", content: "Getting Started with Nucleus" },
-    { id: "2", type: "text", content: "Begin typing your masterpiece here..." },
-  ]);
-  const [title, setTitle] = useState("Untilted Post");
-  const [seoDescription, setSeoDescription] = useState("");
-  const [slug, setSlug] = useState("new-post");
-  const [isAiLoading, setIsAiLoading] = useState(false);
+  const { id } = useParams();
+  const router = useRouter();
+  const { user } = useAuth();
   const { toast } = useToast();
+
+  const [blocks, setBlocks] = useState<Block[]>([
+    { id: "1", type: "heading", content: "New Article" },
+    { id: "2", type: "text", content: "" },
+  ]);
+  const [title, setTitle] = useState("Untitled Post");
+  const [seoDescription, setSeoDescription] = useState("");
+  const [slug, setSlug] = useState("");
+  const [category, setCategory] = useState("General");
+  const [status, setStatus] = useState<'Draft' | 'Review' | 'Published'>("Draft");
+  
+  const [isLoading, setIsLoading] = useState(false);
+  const [isAiLoading, setIsAiLoading] = useState(false);
+
+  useEffect(() => {
+    if (id && id !== "new") {
+      const loadArticle = async () => {
+        setIsLoading(true);
+        try {
+          const article = await articleService.getArticle(id as string);
+          if (article) {
+            setTitle(article.title);
+            setSeoDescription(article.seoDescription || "");
+            setSlug(article.slug || "");
+            setCategory(article.category || "General");
+            setStatus(article.status || "Draft");
+            setBlocks(article.blocks || []);
+          }
+        } catch (e) {
+          toast({ title: "Error", description: "Failed to load article.", variant: "destructive" });
+        } finally {
+          setIsLoading(false);
+        }
+      };
+      loadArticle();
+    }
+  }, [id]);
 
   const addBlock = (type: Block["type"]) => {
     const newBlock: Block = {
@@ -56,6 +91,37 @@ export default function EditorPage() {
 
   const updateBlock = (id: string, content: string) => {
     setBlocks(blocks.map(b => b.id === id ? { ...b, content } : b));
+  };
+
+  const handleSave = async () => {
+    if (!user) return;
+    setIsLoading(true);
+    try {
+      const articleData: Omit<Article, 'id'> = {
+        title,
+        content: blocks.map(b => b.content).join("\n"),
+        authorId: user.uid,
+        authorName: user.displayName || "Unknown",
+        status,
+        category,
+        slug: slug || title.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, ''),
+        seoDescription,
+        blocks
+      };
+
+      if (id === "new") {
+        const docRef = await articleService.createArticle(articleData);
+        toast({ title: "Article Created", description: "Your new post has been saved." });
+        router.push(`/editor/${docRef.id}`);
+      } else {
+        await articleService.updateArticle(id as string, articleData);
+        toast({ title: "Article Updated", description: "Changes saved successfully." });
+      }
+    } catch (e) {
+      toast({ title: "Error", description: "Failed to save article.", variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleAiHeadlines = async () => {
@@ -88,20 +154,36 @@ export default function EditorPage() {
     }
   };
 
+  if (isLoading && id !== "new") {
+    return (
+      <DashboardLayout>
+        <div className="flex h-[60vh] items-center justify-center">
+          <Loader2 className="animate-spin text-primary" size={32} />
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div className="space-y-1">
             <h1 className="text-2xl font-headline font-bold text-primary">Content Editor</h1>
-            <p className="text-sm text-muted-foreground">Drafting: {title}</p>
+            <p className="text-sm text-muted-foreground">{id === "new" ? "Creating new post" : `Editing: ${title}`}</p>
           </div>
           <div className="flex items-center gap-3">
             <Button variant="outline" size="sm" className="gap-2">
               <Globe size={16} /> Preview
             </Button>
-            <Button size="sm" className="bg-accent hover:bg-accent/90 gap-2">
-              <Save size={16} /> Save Changes
+            <Button 
+              onClick={handleSave} 
+              disabled={isLoading}
+              size="sm" 
+              className="bg-accent hover:bg-accent/90 gap-2"
+            >
+              {isLoading ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
+              Save Changes
             </Button>
           </div>
         </div>
@@ -187,14 +269,33 @@ export default function EditorPage() {
                         value={slug} 
                         onChange={(e) => setSlug(e.target.value)} 
                         className="bg-transparent outline-none text-primary font-medium flex-1"
+                        placeholder="new-post-slug"
                       />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label className="text-sm font-semibold">Category</Label>
+                      <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Marketing, Guide, etc." />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-sm font-semibold">Status</Label>
+                      <select 
+                        value={status} 
+                        onChange={(e) => setStatus(e.target.value as any)}
+                        className="w-full h-10 px-3 rounded-md border border-input bg-background text-sm"
+                      >
+                        <option value="Draft">Draft</option>
+                        <option value="Review">Review</option>
+                        <option value="Published">Published</option>
+                      </select>
                     </div>
                   </div>
 
                   <div className="space-y-2">
                     <Label className="text-sm font-semibold">SEO Title</Label>
                     <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meta Title" />
-                    <p className="text-[10px] text-muted-foreground">Optimal length: 50-60 characters.</p>
                   </div>
 
                   <div className="space-y-2">
@@ -205,7 +306,6 @@ export default function EditorPage() {
                       placeholder="Write a compelling summary for search engines..." 
                       className="min-h-[120px]"
                     />
-                    <p className="text-[10px] text-muted-foreground">Optimal length: 150-160 characters.</p>
                   </div>
                 </CardContent>
               </Card>
@@ -225,6 +325,7 @@ export default function EditorPage() {
                         variant="secondary" 
                         className="w-full justify-start text-xs font-medium h-9"
                       >
+                        {isAiLoading ? <Loader2 className="animate-spin mr-2" size={12} /> : null}
                         Optimize Headline
                       </Button>
                       <Button 
@@ -233,6 +334,7 @@ export default function EditorPage() {
                         variant="secondary" 
                         className="w-full justify-start text-xs font-medium h-9"
                       >
+                        {isAiLoading ? <Loader2 className="animate-spin mr-2" size={12} /> : null}
                         Auto-generate Meta
                       </Button>
                     </div>
@@ -244,7 +346,7 @@ export default function EditorPage() {
                     <h3 className="text-sm font-semibold">Search Preview</h3>
                     <div className="space-y-1">
                       <p className="text-blue-600 hover:underline cursor-pointer truncate font-medium text-base">{title}</p>
-                      <p className="text-green-700 text-xs truncate">nucleus-cms.com › post › {slug}</p>
+                      <p className="text-green-700 text-xs truncate">nucleus-cms.com › post › {slug || "..."}</p>
                       <p className="text-muted-foreground text-xs line-clamp-2">
                         {seoDescription || "No description set. Add one to improve search engine rankings."}
                       </p>

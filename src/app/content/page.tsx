@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState } from "react";
@@ -18,7 +19,8 @@ import {
   Edit, 
   ExternalLink, 
   Trash2,
-  Filter
+  Filter,
+  Loader2
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -30,22 +32,40 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-
-const dummyContent = [
-  { id: "1", title: "Evolution of Web Standards", author: "Alex Chen", category: "Design", status: "Published", date: "Jan 12, 2025" },
-  { id: "2", title: "Why Performance Matters in 2025", author: "Sarah Miller", category: "DevOps", status: "Draft", date: "Jan 10, 2025" },
-  { id: "3", title: "The Rise of Edge Computing", author: "Alex Chen", category: "Engineering", status: "Published", date: "Jan 8, 2025" },
-  { id: "4", title: "Mastering the Visual Block Editor", author: "Nucleus Team", category: "Guide", status: "Review", date: "Jan 5, 2025" },
-  { id: "5", title: "10 SEO Tips for CMS Users", author: "Sarah Miller", category: "Marketing", status: "Published", date: "Jan 1, 2025" },
-  { id: "6", title: "Advanced Metadata Management", author: "Nucleus Team", category: "Guide", status: "Draft", date: "Dec 28, 2024" },
-];
+import { useCollection } from "@/firebase/firestore/use-collection";
+import { collection, query, orderBy } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { articleService } from "@/lib/services/article-service";
+import { useToast } from "@/hooks/use-toast";
+import { format } from "date-fns";
 
 export default function ContentPage() {
   const [searchTerm, setSearchTerm] = useState("");
+  const { toast } = useToast();
+  const articlesQuery = query(collection(db, "articles"), orderBy("updatedAt", "desc"));
+  const { data: articles, loading } = useCollection<any>(articlesQuery);
 
-  const filteredContent = dummyContent.filter(item => 
-    item.title.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredContent = articles?.filter(item => 
+    item.title?.toLowerCase().includes(searchTerm.toLowerCase())
+  ) || [];
+
+  const handleDelete = async (id: string) => {
+    try {
+      await articleService.deleteArticle(id);
+      toast({ title: "Article deleted", description: "The article has been removed from the library." });
+    } catch (e) {
+      toast({ title: "Error", description: "Failed to delete article.", variant: "destructive" });
+    }
+  };
+
+  const formatDate = (timestamp: any) => {
+    if (!timestamp) return "Just now";
+    try {
+      return format(timestamp.toDate(), "MMM dd, yyyy");
+    } catch (e) {
+      return "Unknown date";
+    }
+  };
 
   return (
     <DashboardLayout>
@@ -89,17 +109,25 @@ export default function ContentPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredContent.map((item) => (
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-24 text-center">
+                    <div className="flex justify-center items-center gap-2">
+                      <Loader2 className="animate-spin" size={16} /> Loading articles...
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : filteredContent.map((item) => (
                 <TableRow key={item.id} className="hover:bg-accent/5 transition-colors group">
                   <TableCell className="font-medium">
                     <div className="flex flex-col">
                       <span className="group-hover:text-accent transition-colors cursor-pointer">{item.title}</span>
-                      <span className="text-xs text-muted-foreground font-normal">by {item.author}</span>
+                      <span className="text-xs text-muted-foreground font-normal">by {item.authorName || 'Unknown'}</span>
                     </div>
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className="text-[10px] font-normal border-border/60">
-                      {item.category}
+                      {item.category || 'General'}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -110,7 +138,7 @@ export default function ContentPage() {
                       {item.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">{item.date}</TableCell>
+                  <TableCell className="text-muted-foreground text-sm">{formatDate(item.updatedAt)}</TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -129,7 +157,10 @@ export default function ContentPage() {
                           <ExternalLink size={14} /> View Live
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive flex items-center gap-2 cursor-pointer">
+                        <DropdownMenuItem 
+                          onClick={() => handleDelete(item.id)}
+                          className="text-destructive flex items-center gap-2 cursor-pointer"
+                        >
                           <Trash2 size={14} /> Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -139,9 +170,9 @@ export default function ContentPage() {
               ))}
             </TableBody>
           </Table>
-          {filteredContent.length === 0 && (
+          {!loading && filteredContent.length === 0 && (
             <div className="p-12 text-center text-muted-foreground">
-              No articles found matching your search.
+              No articles found. Start by creating your first post!
             </div>
           )}
         </div>
