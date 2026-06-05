@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { AuthProvider, useAuth } from "@/lib/auth-context";
+import { useAuth } from "@/lib/auth-context";
 import { Progress } from "@/components/ui/progress";
 
 function AuthLoader() {
@@ -29,9 +29,5 @@ function AuthLoader() {
 }
 
 export default function Home() {
-  return (
-    <AuthProvider>
-      <AuthLoader />
-    </AuthProvider>
-  );
+  return <AuthLoader />;
 }

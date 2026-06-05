@@ -1,7 +1,6 @@
 "use client";
 
-import { AuthProvider } from "@/lib/auth-context";
-import { Toaster } from "@/components/ui/toaster";
+import React from "react";
 
 export default function RootDashboardLayout({
   children,
@@ -9,9 +8,8 @@ export default function RootDashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AuthProvider>
+    <>
       {children}
-      <Toaster />
-    </AuthProvider>
+    </>
   );
 }
