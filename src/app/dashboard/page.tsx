@@ -9,7 +9,8 @@ import {
   MessageSquare, 
   TrendingUp,
   Clock,
-  ArrowUpRight
+  ArrowUpRight,
+  Sparkles
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
